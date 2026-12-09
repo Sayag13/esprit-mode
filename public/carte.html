@@ -15,6 +15,7 @@
 .next{font-size:15px;color:#fff7f3}
 .qrwrap{text-align:center}
 .soc{display:grid;grid-template-columns:1fr 1fr;gap:10px}.soc a{display:block;text-align:center;text-decoration:none;background:var(--ink);color:#fff;border-radius:12px;padding:12px;font-weight:600}
+button.stamp{background:none;font:inherit;color:inherit;cursor:pointer;border-radius:0;padding:0;width:auto;min-height:0}button.stamp:focus-visible{outline:3px solid #c98d78;outline-offset:-3px}
 </style></head>
 <body>
 <header class="top"><span class="brand">esprit mode<small>ma carte de fidélité</small></span></header>
@@ -75,6 +76,53 @@ function recoverView() {
     catch (e) { msg(e.message); $('rok').disabled = false; }
   });
 }
+function pointsBlock(c, R, pct, left, prevPts, newStamps) {
+  return `  <div class="loyalty"><div class="b">esprit mode${D.level ? ` · <span style="letter-spacing:.08em">${esc(D.level.name)}</span>` : ''}</div><h1>${esc(c.first_name)} ${esc(c.last_name)}</h1>
+    <div class="pts">${c.points}</div><div>points</div>
+    <div class="bar"><span style="width:${pct}%"></span></div>
+    <div class="next">${left > 0 ? `Encore <b>${left} points</b> pour votre bon d'achat de ${euros0(R.voucher_value)}.` : `Carte pleine : votre bon d'achat de ${euros0(R.voucher_value)} est prêt.`}</div>
+    ${D.level && D.level.next ? `<div class="next" style="margin-top:8px;font-size:13px">Niveau ${esc(D.level.next.name)} : encore ${D.level.next.remaining} € d'achats.</div>` : ''}</div>
+  ${R.threshold === 300 ? `<div class="card"><h2>Ma carte à tampons</h2>${stampGrid(c.points, 300, prevPts)}${newStamps > 0 ? `<p class="ok" style="margin:4px 0">+${newStamps} points depuis votre dernière visite</p>` : ''}<p class="small muted">Comme la carte papier : 300 € d'achats = un bon d'achat de ${euros0(R.voucher_value)}, valable ${R.validity_days >= 365 ? 'un an' : R.validity_days + ' jours'}.</p></div>` : ''}`;
+}
+/* Mode carte papier : la cliente coche elle-même les cases tamponnées en boutique (pense-bête) */
+const PROWS = [25, 20, 10, 5]; let PSEL = null, ptimer = null;
+function paperBlock(animIdx) {
+  if (!PSEL) PSEL = new Set(D.paper_stamps || []);
+  const vals = D.paper_values, t = [...PSEL].reduce((n, i) => n + vals[i], 0), th = D.rule.threshold || 300, left = Math.max(0, th - t), pct = Math.min(100, Math.round(t / th * 100));
+  let cells = '';
+  for (let r = 0; r < 4; r++) for (let col = 0; col < 5; col++) {
+    const i = r * 5 + col, on = PSEL.has(i), rot = -30 + ((r * 7 + col * 13) % 17);
+    cells += `<button type="button" class="stamp pstamp${on ? ' on' : ''}${on && i === animIdx ? ' new' : ''}" style="--rot:${rot}deg;--d:0s" data-pi="${i}" aria-pressed="${on}" aria-label="Case ${PROWS[r]} euros${on ? ', tamponnée' : ''}">${PROWS[r]}</button>`;
+  }
+  return `<div class="loyalty" id="pSum"><div class="b">esprit mode</div><h1>${esc(D.customer.first_name)} ${esc(D.customer.last_name)}</h1>
+    <div class="pts">${t} €</div><div>tamponnés sur ${th} €</div>
+    <div class="bar"><span style="width:${pct}%"></span></div>
+    <div class="next">${left > 0 ? `Encore <b>${left} €</b> d'achats pour votre bon de ${euros0(D.rule.voucher_value)}.` : `<b>Carte pleine !</b> Présentez votre carte papier en boutique pour recevoir votre bon de ${euros0(D.rule.voucher_value)}.`}</div></div>
+  <div class="card" id="pCard"><h2>Ma carte à tampons</h2>
+    <p class="small muted">Touchez les cases tamponnées sur votre carte papier pour les recopier ici. Touchez de nouveau pour enlever un tampon.</p>
+    <div class="stamps" role="group" aria-label="Grille de tampons">${cells}</div>
+    <div class="small muted" id="pSaved" aria-live="polite" style="text-align:center;min-height:1.3em">${D.paper_updated_at ? 'Enregistré le ' + fdt(D.paper_updated_at) : ''}</div>
+    <p class="small muted">C'est un pense-bête pour vous : seule votre carte papier, tamponnée en boutique, compte pour le bon d'achat.</p>
+    ${PSEL.size ? '<button type="button" class="secondary small" id="pClear">Nouvelle carte : tout effacer</button>' : ''}</div>`;
+}
+function paperRefresh(animIdx) {
+  const tmp = document.createElement('div'); tmp.innerHTML = paperBlock(animIdx);
+  $('pSum').replaceWith(tmp.children[0]); $('pCard').replaceWith(tmp.children[0]);
+}
+async function paperSave() {
+  if (DEMO) return;
+  try { const r = await api('/api/public/customer/token/' + encodeURIComponent(token) + '/tampons', { method: 'PUT', body: { stamps: [...PSEL] } });
+    D.paper_updated_at = r.updated_at; const el = $('pSaved'); if (el) el.textContent = 'Enregistré'; }
+  catch (e) { const el = $('pSaved'); if (el) el.textContent = 'Pas enregistré : ' + e.message; }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button.pstamp[data-pi]');
+  if (b && D) { const i = Number(b.dataset.pi); if (PSEL.has(i)) PSEL.delete(i); else PSEL.add(i); paperRefresh(PSEL.has(i) ? i : undefined); $('pSaved').textContent = 'Enregistrement…'; clearTimeout(ptimer); ptimer = setTimeout(paperSave, 600); return; }
+  if (e.target.closest('#pClear') && D) {
+    if (e.target.dataset.sure) { PSEL.clear(); paperRefresh(); paperSave(); }
+    else { e.target.dataset.sure = '1'; e.target.textContent = 'Confirmer : effacer toutes les cases'; e.target.classList.add('danger'); }
+  }
+});
 function render() {
   const c = D.customer, R = D.rule, left = Math.max(0, R.threshold - c.points), pct = Math.min(100, Math.round(c.points / R.threshold * 100));
   const active = D.vouchers.filter(v => v.status === 'active');
@@ -84,12 +132,7 @@ function render() {
   ${DEMO ? '<p class="warn small" style="text-align:center">Aperçu avec une cliente fictive</p>' : ''}
   ${params.get('bienvenue') && !isStandalone() ? `<div class="card" style="border-color:#cfe1cf"><p class="ok" style="margin:0 0 8px"><b>Bienvenue chez esprit mode !</b> Votre carte est créée.</p>${installBox('Dernière étape : installez votre carte')}</div>` : ''}
   ${D.special_day ? `<p class="ok" style="margin:10px 0">${esc(D.special_day.label)} : vos points sont multipliés par ${D.special_day.multiplier} aujourd'hui !</p>` : ''}
-  <div class="loyalty"><div class="b">esprit mode${D.level ? ` · <span style="letter-spacing:.08em">${esc(D.level.name)}</span>` : ''}</div><h1>${esc(c.first_name)} ${esc(c.last_name)}</h1>
-    <div class="pts">${c.points}</div><div>points</div>
-    <div class="bar"><span style="width:${pct}%"></span></div>
-    <div class="next">${left > 0 ? `Encore <b>${left} points</b> pour votre bon d'achat de ${euros0(R.voucher_value)}.` : `Carte pleine : votre bon d'achat de ${euros0(R.voucher_value)} est prêt.`}</div>
-    ${D.level && D.level.next ? `<div class="next" style="margin-top:8px;font-size:13px">Niveau ${esc(D.level.next.name)} : encore ${D.level.next.remaining} € d'achats.</div>` : ''}</div>
-  ${R.threshold === 300 ? `<div class="card"><h2>Ma carte à tampons</h2>${stampGrid(c.points, 300, prevPts)}${newStamps > 0 ? `<p class="ok" style="margin:4px 0">+${newStamps} points depuis votre dernière visite</p>` : ''}<p class="small muted">Comme la carte papier : 300 € d'achats = un bon d'achat de ${euros0(R.voucher_value)}, valable ${R.validity_days >= 365 ? 'un an' : R.validity_days + ' jours'}.</p></div>` : ''}
+  ${D.paper_mode ? paperBlock() : pointsBlock(c, R, pct, left, prevPts, newStamps)}
   <div class="card"><h2>Mes récompenses</h2>
     ${active.map(v => `<div class="item"><div><div class="name">Bon d'achat de ${euros0(v.value)}</div><div class="small muted">Valable jusqu'au ${fdate(v.expires_at)}</div></div><span class="tag ok">À utiliser en boutique</span></div>`).join('')}
     ${!active.length ? `<p class="muted">Votre prochain bon : ${euros0(R.voucher_value)} à ${R.threshold} points (encore ${left}).</p>` : ''}

@@ -19,7 +19,7 @@ const fs = require('fs');
 const QRCode = require('qrcode');
 const { Pool } = require('pg');
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const app = express();
 app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3000), HOST = '0.0.0.0';
@@ -45,7 +45,8 @@ const DEFAULT_OPTIONS = {
   levels_enabled: false, levels: [{ name: 'Essentielle', min: 0 }, { name: 'Élégante', min: 600 }, { name: 'Icône', min: 1500 }],
   welcome_bonus_enabled: false, welcome_bonus_points: 20,
   special_day_enabled: false, special_day_multiplier: 2, special_day_label: 'Journée spéciale',
-  weekly_backup: false, backup_email: 'espritmode13@gmail.com'
+  weekly_backup: false, backup_email: 'espritmode13@gmail.com',
+  paper_mode: true                      // carte papier : la cliente coche elle-même ses tampons sur sa carte numérique
 };
 const SEQ_KEYS = ['customers', 'purchases', 'users', 'rewards', 'redemptions', 'campaigns', 'loyalty_adjustments', 'vouchers', 'audit', 'videos', 'gift_cards', 'paper_cards'];
 const STORES = ['Général de Gaulle']; // une seule boutique : 59 bis av. du Général de Gaulle
@@ -423,6 +424,14 @@ app.post('/api/public/recover/verify', (req, res) => {
   const c = liveCustomers().find(x => x.phone === phone); if (!c) return res.status(404).json({ error: 'Carte introuvable' });
   res.json({ token: c.public_token });
 });
+// Carte papier : la cliente recopie elle-même ses tampons (pense-bête, la carte papier fait foi)
+app.put('/api/public/customer/token/:token/tampons', tx(req => {
+  if (limited('ctamp:' + req.ip, 300, 3600000)) bad('Trop de modifications. Réessayez plus tard.', 429);
+  const c = customerByToken(req.params.token); const st = (req.body || {}).stamps;
+  if (!Array.isArray(st) || st.length > 20 || st.some(i => !Number.isInteger(i) || i < 0 || i > 19)) bad('Cases invalides.');
+  c.paper_stamps = [...new Set(st)].sort((a, b) => a - b); c.paper_updated_at = nowIso();
+  return { stamps: c.paper_stamps, updated_at: c.paper_updated_at };
+}));
 app.get('/api/public/customer/token/:token', read(req => {
   const c = customerByToken(req.params.token);
   return {
@@ -432,6 +441,7 @@ app.get('/api/public/customer/token/:token', read(req => {
     rule: { threshold: S().threshold, voucher_value: S().voucher_value_cents / 100, validity_days: S().voucher_validity_days, points_per_euro: S().points_per_euro, conditions: S().voucher_conditions || '' },
     redemptions: db.redemptions.filter(r => r.customer_id === c.id).map(r => ({ created_at: r.created_at, points_used: r.points_used, value: (r.value_cents || 0) / 100 })),
     level: levelOf(c), special_day: O().special_day_enabled ? { label: O().special_day_label, multiplier: O().special_day_multiplier } : null,
+    paper_mode: !!O().paper_mode, paper_stamps: c.paper_stamps || [], paper_values: PAPER_VALUES, paper_updated_at: c.paper_updated_at || null,
     vouchers: db.vouchers.filter(v => v.customer_id === c.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10).map(publicVoucher),
     history: db.purchases.filter(x => x.customer_id === c.id && !x.cancelled).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 20)
       .map(x => ({ created_at: x.created_at, amount: x.amount_cents / 100, points: x.points }))
@@ -854,7 +864,7 @@ app.get('/api/public/signature', (req, res) => {
 app.get('/api/options', auth, salesOnly, (req, res) => res.json({ ...O(), email_ready: brevoReady() }));
 app.post('/api/options', auth, adminOnly, tx(req => {
   const x = req.body || {}; const o = { ...O() };
-  for (const k of ['email_voucher', 'email_expiry_reminder', 'birthday_sellers_can_offer', 'birthday_auto_points', 'birthday_auto_email', 'levels_enabled', 'welcome_bonus_enabled', 'special_day_enabled', 'weekly_backup'])
+  for (const k of ['email_voucher', 'email_expiry_reminder', 'birthday_sellers_can_offer', 'birthday_auto_points', 'birthday_auto_email', 'levels_enabled', 'welcome_bonus_enabled', 'special_day_enabled', 'weekly_backup', 'paper_mode'])
     if (x[k] !== undefined) o[k] = !!x[k];
   const int = (v, lo, hi, def) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
   if (x.reminder_days !== undefined) o.reminder_days = int(x.reminder_days, 1, 180, 30);

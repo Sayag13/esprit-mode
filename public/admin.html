@@ -51,6 +51,8 @@
     <label class="check"><input type="checkbox" id="o_special_day_enabled"> <span>Journée spéciale active : points × </span><input id="o_special_day_multiplier" type="number" min="1" max="10" step="0.5" style="width:80px"></label>
     <label class="field">Nom de la journée spéciale<input id="o_special_day_label" style="max-width:320px"></label>
     <h3>Sauvegarde</h3>
+    <h3 style="margin:14px 0 6px;font-size:16px">Carte papier</h3>
+    <label class="check"><input type="checkbox" id="o_paper_mode"> <span><b>Carte papier tamponnée en boutique</b> : sur leur carte numérique, les clientes cochent elles-mêmes les cases tamponnées (pense-bête). Décochez le jour où les achats seront enregistrés en caisse.</span></label>
     <label class="check"><input type="checkbox" id="o_weekly_backup"> <span>Recevoir chaque semaine une sauvegarde (clientes et achats) par e-mail à : </span></label>
     <input id="o_backup_email" type="email" style="max-width:340px">
     <div class="row" style="margin-top:10px"><button class="small auto" id="optBtn">Enregistrer les options</button><button type="button" class="small secondary auto" id="runDaily">Lancer maintenant les tâches automatiques</button></div>
@@ -113,7 +115,7 @@
 <script>
 let timer = null;
 (async () => { if (!(await staffNav('admin'))) return; dashboard(); search(); settings(); users(); auditLog(); loadOptions(); })();
-const OKEYS = ['email_voucher', 'email_expiry_reminder', 'birthday_sellers_can_offer', 'birthday_auto_points', 'birthday_auto_email', 'levels_enabled', 'welcome_bonus_enabled', 'special_day_enabled', 'weekly_backup'];
+const OKEYS = ['email_voucher', 'email_expiry_reminder', 'birthday_sellers_can_offer', 'birthday_auto_points', 'birthday_auto_email', 'levels_enabled', 'welcome_bonus_enabled', 'special_day_enabled', 'weekly_backup', 'paper_mode'];
 const OVALS = ['reminder_days', 'birthday_suggested_points', 'welcome_bonus_points', 'special_day_multiplier', 'special_day_label', 'backup_email'];
 let OPTS = null;
 function renderLevels() { $('o_levels').innerHTML = (OPTS.levels || []).map((l, i) => `<div class="row"><input data-ln="${i}" value="${esc(l.name)}" placeholder="Nom du niveau"><span class="small auto">à partir de</span><input data-lm="${i}" type="number" min="0" value="${l.min}" ${i === 0 ? 'disabled' : ''} style="max-width:120px"><span class="small auto">€ d'achats cumulés</span></div>`).join(''); }

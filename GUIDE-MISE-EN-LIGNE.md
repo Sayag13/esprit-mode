@@ -1,13 +1,13 @@
-# Passer à la v1.5.0
+# Passer à la v1.6.0
 
 Rien ne change pour ce qui est déjà en place : le dépôt, Render, la base Neon, les données, les comptes et les mots de passe restent les mêmes.
 
 ## 1. Envoyer les fichiers sur GitHub
-1. Décompressez **esprit-mode-v1.5.0.zip**.
+1. Décompressez **esprit-mode-v1.6.0.zip**.
 2. Allez sur github.com/Sayag13/esprit-mode, puis **Add file** et **Upload files**.
 3. Faites glisser tout le contenu du dossier, y compris le dossier `public`.
-4. Écrivez le message `Version 1.5.0`, puis cliquez sur **Commit changes**.
-5. Vérifiez sur https://esprit-mode.onrender.com/health : vous devez lire `"version":"1.5.0"`.
+4. Écrivez le message `Version 1.6.0`, puis cliquez sur **Commit changes**.
+5. Vérifiez sur https://esprit-mode.onrender.com/health : vous devez lire `"version":"1.6.0"`.
 
 ## 2. Les options (Administration, puis « Options »)
 Au départ, **tout est désactivé**. Vous cochez ce que vous décidez d'utiliser, puis vous cliquez sur **Enregistrer les options**. Vous pouvez décocher à tout moment.
@@ -56,3 +56,7 @@ Au départ, **tout est désactivé**. Vous cochez ce que vous décidez d'utilise
 - L'application de fidélité devient le **seul canal** pour les clientes. Les questions de l'ancienne « Fiche cliente » du site y sont reprises : tailles, pointure, marques préférées, ce qu'elle aime, comment elle a connu la boutique, un petit mot. Tout est facultatif.
 - Michelle voit ces informations sur la fiche de la cliente (« Son style ») et dans l'export Excel.
 - Sur le site (o2switch), remplacer le fichier `cliente/index.html` par celui du dossier `pour-le-site-o2switch` : l'ancienne page envoie alors directement vers l'application.
+
+## 7. Nouveautés de la v1.6
+- **Carte papier (option cochée par défaut)** : sur sa carte numérique, la cliente touche elle-même les cases tamponnées sur sa carte papier. Le total en euros se met à jour. C'est un pense-bête : la carte papier fait foi. Rien à faire en caisse.
+- Administration → Options → « Carte papier » : décochez le jour où les achats seront enregistrés en caisse ; la carte numérique affichera alors les points.
