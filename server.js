@@ -19,7 +19,7 @@ const fs = require('fs');
 const QRCode = require('qrcode');
 const { Pool } = require('pg');
 
-const VERSION = '1.3.0';
+const VERSION = '1.5.0';
 const app = express();
 app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3000), HOST = '0.0.0.0';
@@ -36,7 +36,7 @@ const SESSION_DAYS = 30;
 
 /* ======================= Données ======================= */
 
-const DEFAULT_SETTINGS = { points_per_euro: 1, threshold: 300, voucher_value_cents: 3000, voucher_validity_days: 365, auto_voucher: true, voucher_conditions: "Bon d'achat valable dans les deux boutiques esprit mode, en une seule fois." };
+const DEFAULT_SETTINGS = { points_per_euro: 1, threshold: 300, voucher_value_cents: 3000, voucher_validity_days: 365, auto_voucher: true, voucher_conditions: "Bon d'achat valable dans la boutique esprit mode, en une seule fois." };
 const DEFAULT_OPTIONS = {
   email_voucher: false,                 // e-mail « Carte pleine ! » à la création d'un bon
   email_expiry_reminder: false, reminder_days: 30,   // rappel avant expiration d'un bon
@@ -47,11 +47,11 @@ const DEFAULT_OPTIONS = {
   special_day_enabled: false, special_day_multiplier: 2, special_day_label: 'Journée spéciale',
   weekly_backup: false, backup_email: 'espritmode13@gmail.com'
 };
-const SEQ_KEYS = ['customers', 'purchases', 'users', 'rewards', 'redemptions', 'campaigns', 'loyalty_adjustments', 'vouchers', 'audit', 'videos', 'gift_cards'];
-const STORES = ['Général de Gaulle', 'Clemenceau'];
+const SEQ_KEYS = ['customers', 'purchases', 'users', 'rewards', 'redemptions', 'campaigns', 'loyalty_adjustments', 'vouchers', 'audit', 'videos', 'gift_cards', 'paper_cards'];
+const STORES = ['Général de Gaulle']; // une seule boutique : 59 bis av. du Général de Gaulle
 
 function emptyDb() {
-  return { customers: [], purchases: [], users: [], rewards: [], redemptions: [], loyalty_adjustments: [], campaigns: [], vouchers: [], sessions: [], audit: [], videos: [], gift_cards: [], email_log: {},
+  return { customers: [], purchases: [], users: [], rewards: [], redemptions: [], loyalty_adjustments: [], campaigns: [], vouchers: [], sessions: [], audit: [], videos: [], gift_cards: [], paper_cards: [], email_log: {},
     settings: { ...DEFAULT_SETTINGS }, seq: Object.fromEntries(SEQ_KEYS.map(k => [k, 1])), migrations: {} };
 }
 function normalizeDb(x) {
@@ -61,6 +61,8 @@ function normalizeDb(x) {
   d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
   d.settings.options = { ...DEFAULT_OPTIONS, ...((d.settings && d.settings.options) || {}) };
   d.meta = d.meta || {};
+  // Une seule boutique depuis fin 2026 : on corrige l'ancien texte enregistré
+  d.settings.voucher_conditions = String(d.settings.voucher_conditions || '').replace('dans les deux boutiques esprit mode', 'dans la boutique esprit mode');
   for (const k of ['cadeau', 'avoir']) { let n = (d.gift_cards || []).filter(g => g.kind === k).reduce((m, g) => Math.max(m, g.number || 0), 0); for (const g of (d.gift_cards || [])) if (g.kind === k && !g.number) g.number = ++n; }
   d.seq = { ...base.seq, ...(d.seq || {}) };
   d.migrations = d.migrations || {};
@@ -160,6 +162,19 @@ function autoVouchers(c, user) {
   return made;
 }
 function publicVoucher(v) { return { id: v.id, value: v.value_cents / 100, created_at: v.created_at, expires_at: v.expires_at, status: voucherStatus(v), used_at: v.used_at }; }
+/* Fiche style (reprise de l'ancienne « Fiche cliente » du site) : tout est facultatif */
+const STYLE_OPTS = {
+  sizes: ['XS / 34', 'S / 36', 'M / 38', 'L / 40', 'XL / 42', 'XXL / 44', '46 et plus'],
+  brands: ['Vero Moda', 'Vila', 'Pieces', 'La Petite Étoile', 'Grace & Mila', 'Maison Lipanoï', 'F.A.M. Paris', 'Bijoux ZAG'],
+  likes: ['Robes', 'Jeans et pantalons', 'Pulls et mailles', 'Chemises et blouses', 'Vestes et manteaux', 'Bijoux', 'Sacs et maroquinerie', 'Chaussures', 'Accessoires'],
+  sources: ['En passant devant', 'Bouche à oreille', 'Instagram', 'Facebook', 'Google', 'Cliente depuis longtemps', 'Autre']
+};
+function readStyle(x) {
+  if (!x || typeof x !== 'object') return null;
+  const pick = (v, list) => (Array.isArray(v) ? v : []).map(String).filter(s => list.includes(s)).slice(0, list.length);
+  return { sizes: pick(x.sizes, STYLE_OPTS.sizes), shoe: clean(x.shoe, 6), brands: pick(x.brands, STYLE_OPTS.brands), likes: pick(x.likes, STYLE_OPTS.likes),
+    source: STYLE_OPTS.sources.includes(x.source) ? x.source : '', note: clean(x.note, 300) };
+}
 function readCustomerInput(x, { requireEmail }) {
   const d = {
     first_name: clean(x.first_name, 60), last_name: clean(x.last_name, 60), phone: normPhone(x.phone), email: clean(x.email, 120).toLowerCase(),
@@ -293,8 +308,7 @@ app.get('/health', (q, s) => s.json({ ok: true, service: 'esprit-mode', version:
 
 app.get('/api/public/config', (req, res) => res.json({
   brand: 'esprit mode', app_url: baseUrl(req), phone: 'Michelle : 06 62 55 24 87',
-  stores: [{ name: 'Boutique 1', address: '59 avenue du Général de Gaulle', postal_code: '94700', city: 'Maisons-Alfort' },
-    { name: 'Boutique 2', address: '47 avenue Georges Clemenceau', postal_code: '94700', city: 'Maisons-Alfort' }],
+  stores: [{ name: 'esprit mode', address: '59 bis avenue du Général de Gaulle', postal_code: '94700', city: 'Maisons-Alfort', phone: '01 43 68 83 83' }],
   rule: { points_per_euro: S().points_per_euro, threshold: S().threshold, voucher_value: S().voucher_value_cents / 100, validity_days: S().voucher_validity_days }
 }));
 const SOCIAL = { instagram: 'https://www.instagram.com/channel/AbaNU8DS6tgq9Eq6/', facebook: 'https://www.facebook.com/share/v/1Dn4Wx3Ww8/' };
@@ -305,6 +319,45 @@ app.get('/api/public/social-qr/:network', async (req, res) => {
 app.get('/api/public/app-qr', async (req, res) => {
   try { res.type('png').send(await QRCode.toBuffer(baseUrl(req) + '/', { width: 520, margin: 2 })); } catch (e) { res.status(500).end(); }
 });
+/* ---- Cartes papier : étiquette QR + pense-bête numérique tenu par la cliente elle-même ----
+   Aucune donnée personnelle : seulement le numéro de la carte et les cases cochées par la cliente.
+   La carte papier tamponnée en boutique reste la seule qui fait foi. */
+const PAPER_VALUES = [25, 25, 25, 25, 25, 20, 20, 20, 20, 20, 10, 10, 10, 10, 10, 5, 5, 5, 5, 5];
+const paperNum = n => String(n).padStart(4, '0');
+const paperUrl = (p, req) => `${baseUrl(req)}/tampons.html?c=${encodeURIComponent(p.token)}`;
+function paperByToken(t) { const p = db.paper_cards.find(x => x.token === String(t || '')); if (!p) bad('Carte introuvable', 404); return p; }
+app.post('/api/paper-cards/batch', auth, managerOnly, tx(req => {
+  const n = Math.floor(Number((req.body || {}).count)); if (!(n >= 1 && n <= 210)) bad('Indiquez un nombre d’étiquettes entre 1 et 210.');
+  let num = db.paper_cards.reduce((m, p) => Math.max(m, p.num), 0); const t = nowIso(), made = [];
+  for (let i = 0; i < n; i++) { const p = { id: nextId('paper_cards'), num: ++num, token: crypto.randomBytes(9).toString('base64url'), stamps: [], created_at: t, updated_at: null }; db.paper_cards.push(p); made.push(p); }
+  audit(req.user, 'etiquettes_cartes_papier', `${n} (n° ${paperNum(made[0].num)} à ${paperNum(num)})`);
+  return { from: made[0].num, to: num };
+}));
+app.get('/api/paper-cards', auth, managerOnly, read(req => {
+  const from = Number(req.query.from) || 0, to = Number(req.query.to) || 1e9;
+  return { total: db.paper_cards.length, used: db.paper_cards.filter(p => p.updated_at).length,
+    cards: db.paper_cards.filter(p => p.num >= from && p.num <= to).slice(0, 210).map(p => ({ num: paperNum(p.num), token: p.token, used: !!p.updated_at })) };
+}));
+app.get('/api/public/tampons/:token', read(req => { const p = paperByToken(req.params.token); return { num: paperNum(p.num), stamps: p.stamps, updated_at: p.updated_at, values: PAPER_VALUES, threshold: S().threshold, voucher_value: S().voucher_value_cents / 100 }; }));
+app.put('/api/public/tampons/:token', tx(req => {
+  if (limited('tamp:' + req.ip, 300, 3600000)) bad('Trop de modifications. Réessayez plus tard.', 429);
+  const p = paperByToken(req.params.token); const st = (req.body || {}).stamps;
+  if (!Array.isArray(st) || st.length > 20 || st.some(i => !Number.isInteger(i) || i < 0 || i > 19)) bad('Cases invalides.');
+  p.stamps = [...new Set(st)].sort((a, b) => a - b); p.updated_at = nowIso();
+  return { stamps: p.stamps, updated_at: p.updated_at };
+}));
+app.get('/api/public/tampon-qr/:token', async (req, res) => {
+  const p = db.paper_cards.find(x => x.token === req.params.token); if (!p) return res.status(404).end();
+  try { res.type('png').send(await QRCode.toBuffer(paperUrl(p, req), { width: 300, margin: 1 })); } catch (e) { res.status(500).end(); }
+});
+app.get('/api/public/manifest-tampons/:token', (req, res) => {
+  const p = db.paper_cards.find(x => x.token === req.params.token);
+  res.set('Content-Type', 'application/manifest+json; charset=utf-8').send(JSON.stringify({
+    name: 'esprit mode', short_name: 'esprit mode', description: 'Ma carte à tampons esprit mode', id: '/tampons',
+    start_url: p ? `/tampons.html?c=${encodeURIComponent(p.token)}` : '/', scope: '/', display: 'standalone', background_color: '#465157', theme_color: '#465157',
+    icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
+});
+
 // Manifeste personnel : l'icône installée depuis la carte ouvre directement la carte de la cliente
 app.get('/api/public/manifest/:token', (req, res) => {
   const c = db.customers.find(x => x.public_token === req.params.token && !x.deleted);
@@ -328,7 +381,7 @@ app.post('/api/public/register', tx(req => {
   if (phoneTaken(d.phone)) bad('Ce numéro de téléphone a déjà une carte. Demandez votre lien en boutique.', 409);
   const t = nowIso();
   const c = { id: nextId('customers'), ...d, marketing_email_at: d.marketing_email ? t : null, marketing_sms_at: d.marketing_sms ? t : null,
-    terms_accepted_at: t, points: 0, public_token: newToken(), created_at: t, source: 'cliente' };
+    terms_accepted_at: t, points: 0, public_token: newToken(), created_at: t, source: 'cliente', style: readStyle(x.style) || {} };
   db.customers.push(c);
   applyWelcomeBonus(c, null);
   setTimeout(() => sendWelcome(c, req), 500);
@@ -374,7 +427,7 @@ app.get('/api/public/customer/token/:token', read(req => {
   const c = customerByToken(req.params.token);
   return {
     customer: { first_name: c.first_name, last_name: c.last_name, phone: c.phone, email: c.email, birth_date: c.birth_date, address: c.address,
-      postal_code: c.postal_code, city: c.city, marketing_email: !!c.marketing_email, marketing_sms: !!c.marketing_sms, points: c.points,
+      postal_code: c.postal_code, city: c.city, marketing_email: !!c.marketing_email, marketing_sms: !!c.marketing_sms, points: c.points, style: c.style || {},
       created_at: c.created_at, deletion_requested: !!c.deletion_requested_at },
     rule: { threshold: S().threshold, voucher_value: S().voucher_value_cents / 100, validity_days: S().voucher_validity_days, points_per_euro: S().points_per_euro, conditions: S().voucher_conditions || '' },
     redemptions: db.redemptions.filter(r => r.customer_id === c.id).map(r => ({ created_at: r.created_at, points_used: r.points_used, value: (r.value_cents || 0) / 100 })),
@@ -390,6 +443,7 @@ app.put('/api/public/customer/token/:token', tx(req => {
   const d = readCustomerInput(req.body || {}, { requireEmail: true });
   if (phoneTaken(d.phone, c.id)) bad('Ce numéro est déjà utilisé par une autre carte.', 409);
   for (const k of ['first_name', 'last_name', 'phone', 'email', 'birth_date', 'address', 'postal_code', 'city']) c[k] = d[k];
+  const st = readStyle((req.body || {}).style); if (st) c.style = st;
   applyConsents(c, d);
   return { ok: true };
 }));
@@ -502,7 +556,7 @@ app.get('/api/customers/:id/profile', auth, salesOnly, read(req => {
   return {
     customer: { id: c.id, first_name: c.first_name, last_name: c.last_name, phone: c.phone, email: c.email, birth_date: c.birth_date, address: c.address,
       postal_code: c.postal_code, city: c.city, marketing_email: !!c.marketing_email, marketing_email_at: c.marketing_email_at, marketing_sms: !!c.marketing_sms,
-      marketing_sms_at: c.marketing_sms_at, terms_accepted_at: c.terms_accepted_at, created_at: c.created_at, points: c.points, deletion_requested_at: c.deletion_requested_at || null },
+      marketing_sms_at: c.marketing_sms_at, terms_accepted_at: c.terms_accepted_at, created_at: c.created_at, points: c.points, deletion_requested_at: c.deletion_requested_at || null, style: c.style || {} },
     card_url: cardUrl(c, req),
     stats: { purchases: live.length, total_euros: live.reduce((n, x) => n + x.amount_cents, 0) / 100, points: c.points, last_purchase: live[0] ? live[0].created_at : null,
       remaining: Math.max(0, S().threshold - c.points),
@@ -523,6 +577,7 @@ app.put('/api/customers/:id', auth, managerOnly, tx(req => {
   const d = readCustomerInput(req.body || {}, { requireEmail: true });
   if (phoneTaken(d.phone, c.id)) bad('Ce numéro est déjà utilisé par une autre cliente.', 409);
   for (const k of ['first_name', 'last_name', 'phone', 'email', 'birth_date', 'address', 'postal_code', 'city']) c[k] = d[k];
+  const st = readStyle((req.body || {}).style); if (st) c.style = st;
   applyConsents(c, d);
   return customerSummary(c);
 }));
@@ -743,10 +798,10 @@ function giftMailHtml(g) {
     <div style="padding:22px;font-size:16px;line-height:1.5">
     <p>Bonjour${g.recipient ? ' ' + eH(g.recipient) : ''},</p>
     <p>${g.kind === 'avoir' ? `Voici votre <b>avoir de ${val}</b> esprit mode.` : `Vous avez reçu un <b>chèque cadeau esprit mode de ${val}</b>${g.from_name ? ` de la part de <b>${eH(g.from_name)}</b>` : ''} !`}</p>
-    <p>Il est valable jusqu'au <b>${new Date(g.expires_at).toLocaleDateString('fr-FR')}</b> dans nos deux boutiques. N° <b>${giftNumber(g)}</b> — code : <b style="letter-spacing:1px">${g.code}</b></p>
+    <p>Il est valable jusqu'au <b>${new Date(g.expires_at).toLocaleDateString('fr-FR')}</b> dans notre boutique du 59 bis avenue du Général de Gaulle. N° <b>${giftNumber(g)}</b> — code : <b style="letter-spacing:1px">${g.code}</b></p>
     <p><a href="${url}" style="display:inline-block;background:#465157;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none">Voir mon ${label.toLowerCase()}</a></p>
     <p style="font-size:13px;color:#697177">Présentez ce lien ou son QR code en boutique. Si le bouton ne répond pas : <a href="${url}" style="color:#465157;word-break:break-all">${url}</a></p></div>
-    <div style="padding:16px 22px;font-size:12px;color:#697177;border-top:1px solid #e7ded6">esprit mode — 59 av. du Général de Gaulle et 47 av. Georges Clemenceau, 94700 Maisons-Alfort — Michelle : 06 62 55 24 87 — <a href="${baseUrl(null)}/conditions.html#cheques" style="color:#697177">Conditions</a></div></div></div>`;
+    <div style="padding:16px 22px;font-size:12px;color:#697177;border-top:1px solid #e7ded6">esprit mode — 59 bis av. du Général de Gaulle, 94700 Maisons-Alfort — Boutique : 01 43 68 83 83 — Michelle : 06 62 55 24 87 — <a href="${baseUrl(null)}/conditions.html#cheques" style="color:#697177">Conditions</a></div></div></div>`;
 }
 app.post('/api/gifts/:id/email', auth, salesOnly, async (req, res) => {
   try {
@@ -875,9 +930,10 @@ app.get('/api/audit', auth, adminOnly, read(() => db.audit.slice(-200).reverse()
 function csv(rows) { const e = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }; return '﻿' + rows.map(r => r.map(e).join(';')).join('\r\n'); }
 function sendCsv(res, name, rows) { res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', `attachment; filename="${name}"`).send(csv(rows)); }
 function customersCsv() {
-  return csv([['Prénom', 'Nom', 'Téléphone', 'E-mail', 'Date de naissance', 'Adresse', 'Code postal', 'Ville', 'Points', 'Bons actifs', 'Offres e-mail', 'Offres SMS', 'Inscription', 'Suppression demandée'],
+  return csv([['Prénom', 'Nom', 'Téléphone', 'E-mail', 'Date de naissance', 'Adresse', 'Code postal', 'Ville', 'Points', 'Bons actifs', 'Offres e-mail', 'Offres SMS', 'Inscription', 'Suppression demandée', 'Tailles', 'Pointure', 'Marques préférées', 'Aime', 'Connue par', 'Petit mot'],
     ...liveCustomers().map(c => [c.first_name, c.last_name, c.phone, c.email, c.birth_date, c.address, c.postal_code, c.city, c.points, activeVouchers(c.id).length,
-      c.marketing_email ? 'oui' : 'non', c.marketing_sms ? 'oui' : 'non', c.created_at, c.deletion_requested_at || ''])]);
+      c.marketing_email ? 'oui' : 'non', c.marketing_sms ? 'oui' : 'non', c.created_at, c.deletion_requested_at || '',
+      ...(s => [(s.sizes || []).join(', '), s.shoe || '', (s.brands || []).join(', '), (s.likes || []).join(', '), s.source || '', s.note || ''])(c.style || {})])]);
 }
 function purchasesCsv() {
   const names = Object.fromEntries(db.customers.map(c => [c.id, c]));
@@ -886,9 +942,10 @@ function purchasesCsv() {
 }
 app.get('/api/export/customers.csv', auth, adminOnly, async (req, res) => {
   audit(req.user, 'export_clientes', ''); persist().catch(() => {});
-  sendCsv(res, 'esprit-mode-clientes.csv', [['Prénom', 'Nom', 'Téléphone', 'E-mail', 'Date de naissance', 'Adresse', 'Code postal', 'Ville', 'Points', 'Bons actifs', 'Offres e-mail', 'Offres SMS', 'Inscription', 'Suppression demandée'],
+  sendCsv(res, 'esprit-mode-clientes.csv', [['Prénom', 'Nom', 'Téléphone', 'E-mail', 'Date de naissance', 'Adresse', 'Code postal', 'Ville', 'Points', 'Bons actifs', 'Offres e-mail', 'Offres SMS', 'Inscription', 'Suppression demandée', 'Tailles', 'Pointure', 'Marques préférées', 'Aime', 'Connue par', 'Petit mot'],
     ...liveCustomers().map(c => [c.first_name, c.last_name, c.phone, c.email, c.birth_date, c.address, c.postal_code, c.city, c.points, activeVouchers(c.id).length,
-      c.marketing_email ? 'oui' : 'non', c.marketing_sms ? 'oui' : 'non', c.created_at, c.deletion_requested_at || ''])]);
+      c.marketing_email ? 'oui' : 'non', c.marketing_sms ? 'oui' : 'non', c.created_at, c.deletion_requested_at || '',
+      ...(s => [(s.sizes || []).join(', '), s.shoe || '', (s.brands || []).join(', '), (s.likes || []).join(', '), s.source || '', s.note || ''])(c.style || {})])]);
 });
 app.get('/api/export/purchases.csv', auth, adminOnly, async (req, res) => {
   const names = Object.fromEntries(db.customers.map(c => [c.id, c]));
@@ -900,7 +957,7 @@ app.get('/api/export/purchases.csv', auth, adminOnly, async (req, res) => {
 
 const CHANNELS = ['app', 'email', 'sms', 'whatsapp', 'facebook', 'instagram'];
 const AUDIENCES = { all: 'Toutes les clientes', inactive: 'Sans achat depuis 3 mois', near: 'Proches du bon (moins de 50 points)', vouchers: 'Avec un bon à utiliser',
-  birthday_month: 'Anniversaire dans les 30 jours', 'store:Général de Gaulle': 'Clientes du Général de Gaulle', 'store:Clemenceau': 'Clientes de Clemenceau' };
+  birthday_month: 'Anniversaire dans les 30 jours' };
 function inAudience(c, aud) {
   if (!aud || aud === 'all') return true;
   const live = db.purchases.filter(p => p.customer_id === c.id && !p.cancelled).sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -973,7 +1030,7 @@ function emailHtml(c, cust, req) {
     <div style="background:#465157;color:#fff;padding:22px;font-size:26px;letter-spacing:2px">esprit mode</div>
     <div style="padding:22px;font-size:16px;line-height:1.5"><h2 style="font-family:Georgia,serif;font-weight:normal;margin-top:0">${e(c.title)}</h2><p>${msg}</p>${media}
     <p><a href="${cardUrl(cust, req)}" style="display:inline-block;background:#465157;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none">Voir ma carte de fidélité</a></p><p style="font-size:13px;color:#697177">Si le bouton ne répond pas, appuyez longuement sur ce lien puis choisissez « Ouvrir » ou « Ouvrir dans Safari » :<br><a href="${cardUrl(cust, req)}" style="color:#465157;word-break:break-all">${cardUrl(cust, req)}</a></p></div>
-    <div style="padding:16px 22px;font-size:12px;color:#697177;border-top:1px solid #e7ded6">esprit mode — 59 av. du Général de Gaulle et 47 av. Georges Clemenceau, 94700 Maisons-Alfort — Michelle : 06 62 55 24 87 — <a href="${baseUrl(req)}/conditions.html" style="color:#697177">Conditions d'utilisation</a><br>
+    <div style="padding:16px 22px;font-size:12px;color:#697177;border-top:1px solid #e7ded6">esprit mode — 59 bis av. du Général de Gaulle, 94700 Maisons-Alfort — Boutique : 01 43 68 83 83 — Michelle : 06 62 55 24 87 — <a href="${baseUrl(req)}/conditions.html" style="color:#697177">Conditions d'utilisation</a><br>
     Vous recevez cet e-mail car vous avez accepté les offres d'esprit mode. <a href="${baseUrl(req)}/desinscription?token=${cust.public_token}" style="color:#697177">Se désinscrire</a></div></div></div>`;
 }
 async function brevoSend(to, subject, html, attachments) {
@@ -993,7 +1050,7 @@ function welcomeHtml(c, req) {
     <p><a href="${cardUrl(c, req)}" style="display:inline-block;background:#465157;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none">Ouvrir ma carte de fidélité</a></p>
     <p style="font-size:13px;color:#697177">Si le bouton ne répond pas, appuyez longuement sur ce lien puis choisissez « Ouvrir » ou « Ouvrir dans Safari » :<br><a href="${cardUrl(c, req)}" style="color:#465157;word-break:break-all">${cardUrl(c, req)}</a></p>
     <p style="font-size:14px;color:#697177">Sur iPhone, ouvrez ce lien dans Safari puis Partager → « Sur l'écran d'accueil ». Sur Android, Chrome propose « Installer l'application ».</p></div>
-    <div style="padding:16px 22px;font-size:12px;color:#697177;border-top:1px solid #e7ded6">esprit mode — 59 av. du Général de Gaulle et 47 av. Georges Clemenceau, 94700 Maisons-Alfort — Michelle : 06 62 55 24 87 — <a href="${baseUrl(req)}/conditions.html" style="color:#697177">Conditions d'utilisation</a></div></div></div>`;
+    <div style="padding:16px 22px;font-size:12px;color:#697177;border-top:1px solid #e7ded6">esprit mode — 59 bis av. du Général de Gaulle, 94700 Maisons-Alfort — Boutique : 01 43 68 83 83 — Michelle : 06 62 55 24 87 — <a href="${baseUrl(req)}/conditions.html" style="color:#697177">Conditions d'utilisation</a></div></div></div>`;
 }
 // E-mail de bienvenue (message de service, pas de la publicité) : envoyé en arrière-plan si Brevo est activé
 function sendWelcome(c, req) {
@@ -1011,7 +1068,7 @@ function mailLayout(c, inner, unsub) {
     <div style="padding:22px;font-size:16px;line-height:1.5">${inner}
     <p><a href="${url}" style="display:inline-block;background:#465157;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none">Ouvrir ma carte de fidélité</a></p>
     <p style="font-size:13px;color:#697177">Si le bouton ne répond pas, appuyez longuement sur ce lien puis « Ouvrir dans Safari » :<br><a href="${url}" style="color:#465157;word-break:break-all">${url}</a></p></div>
-    <div style="padding:16px 22px;font-size:12px;color:#697177;border-top:1px solid #e7ded6">esprit mode — 59 av. du Général de Gaulle et 47 av. Georges Clemenceau, 94700 Maisons-Alfort — Michelle : 06 62 55 24 87 — <a href="${baseUrl(null)}/conditions.html" style="color:#697177">Conditions d'utilisation</a>${unsub ? `<br>Vous recevez cet e-mail car vous avez accepté les offres d'esprit mode. <a href="${baseUrl(null)}/desinscription?token=${c.public_token}" style="color:#697177">Se désinscrire</a>` : ''}</div></div></div>`;
+    <div style="padding:16px 22px;font-size:12px;color:#697177;border-top:1px solid #e7ded6">esprit mode — 59 bis av. du Général de Gaulle, 94700 Maisons-Alfort — Boutique : 01 43 68 83 83 — Michelle : 06 62 55 24 87 — <a href="${baseUrl(null)}/conditions.html" style="color:#697177">Conditions d'utilisation</a>${unsub ? `<br>Vous recevez cet e-mail car vous avez accepté les offres d'esprit mode. <a href="${baseUrl(null)}/desinscription?token=${c.public_token}" style="color:#697177">Se désinscrire</a>` : ''}</div></div></div>`;
 }
 async function mailCustomer(c, subject, html, what) {
   if (!brevoReady() || !c.email || emailsLeft() < 1) return false;
@@ -1020,7 +1077,7 @@ async function mailCustomer(c, subject, html, what) {
 }
 function sendVoucherEmail(c, v) {
   mailCustomer(c, `Carte pleine ! Votre bon d'achat de ${v.value_cents / 100} € esprit mode`, mailLayout(c,
-    `<p>Bonjour ${eH(c.first_name)},</p><p><b>Votre carte est pleine !</b> Un <b>bon d'achat de ${v.value_cents / 100} €</b> vous attend dans nos boutiques, valable jusqu'au <b>${new Date(v.expires_at).toLocaleDateString('fr-FR')}</b>.</p><p>À très bientôt chez esprit mode.</p>`, false), 'E-mail carte pleine');
+    `<p>Bonjour ${eH(c.first_name)},</p><p><b>Votre carte est pleine !</b> Un <b>bon d'achat de ${v.value_cents / 100} €</b> vous attend dans notre boutique, valable jusqu'au <b>${new Date(v.expires_at).toLocaleDateString('fr-FR')}</b>.</p><p>À très bientôt chez esprit mode.</p>`, false), 'E-mail carte pleine');
 }
 function applyWelcomeBonus(c, user) {
   const o = O(); const pts = Math.floor(Number(o.welcome_bonus_points) || 0);

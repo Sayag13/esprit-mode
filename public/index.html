@@ -26,10 +26,11 @@
       <input id="ad" placeholder="Adresse" autocomplete="street-address">
       <div class="row"><input id="pc" placeholder="Code postal" inputmode="numeric" autocomplete="postal-code"><input id="city" placeholder="Ville" autocomplete="address-level2"></div>
     </details>
+    <details><summary class="small">Mon style : tailles, marques préférées… (facultatif)</summary><div id="styleInner" style="margin-top:8px"></div></details>
     <label class="check"><input type="checkbox" id="terms"> <span>J'accepte les <a href="/conditions.html" target="_blank" rel="noopener">conditions d'utilisation et la politique de confidentialité</a>. *</span></label>
     <p class="small" style="margin:0 0 6px 29px"><a href="/conditions.html" target="_blank" rel="noopener">Lire les conditions</a> (s'ouvre dans un nouvel onglet)</p>
     <label class="check"><input type="checkbox" id="me"> <span>Je souhaite recevoir les offres et nouveautés par e-mail (facultatif).</span></label>
-    <label class="check"><input type="checkbox" id="ms"> <span>Je souhaite recevoir les offres et nouveautés par SMS (facultatif).</span></label>
+    <label class="check"><input type="checkbox" id="ms"> <span>Je souhaite recevoir les offres et nouveautés par SMS ou WhatsApp (facultatif).</span></label>
     <button id="regBtn">Créer ma carte de fidélité</button>
     <div id="msg"></div>
   </form>
@@ -46,7 +47,7 @@
   <div id="about"></div>
 
   <div class="card small" id="confidentialite"><h2>Confidentialité</h2><p><a href="/conditions.html">Conditions d'utilisation complètes du programme</a></p>
-    <p><b>Responsable :</b> SARL EMS 26 (boutiques esprit mode, Maisons-Alfort) — espritmode13@gmail.com.</p>
+    <p><b>Responsable :</b> SARL E.M.S 26 (boutique esprit mode, 59 bis avenue du Général de Gaulle, Maisons-Alfort) — contact@espritmode-mairie.fr.</p>
     <p><b>Données :</b> prénom, nom, téléphone, e-mail et, si vous les donnez, date de naissance et adresse ; vos achats enregistrés en boutique (date, montant, points).</p>
     <p><b>Finalités :</b> gérer votre carte, vos points et vos bons d'achat. Vous envoyer des offres uniquement si vous l'avez accepté, par le canal choisi.</p>
     <p><b>Durée :</b> tant que la carte est active, puis 3 ans après votre dernier achat ou contact.</p>
@@ -60,7 +61,7 @@ $('reg').addEventListener('submit', async e => {
   e.preventDefault(); const b = $('regBtn'); b.disabled = true; $('msg').className = ''; $('msg').textContent = 'Création…';
   try {
     const body = { first_name: $('fn').value, last_name: $('ln').value, phone: $('ph').value, email: $('em').value, birth_date: $('bd').value, address: $('ad').value,
-      postal_code: $('pc').value, city: $('city').value, terms_accepted: $('terms').checked, marketing_email: $('me').checked, marketing_sms: $('ms').checked };
+      postal_code: $('pc').value, city: $('city').value, terms_accepted: $('terms').checked, marketing_email: $('me').checked, marketing_sms: $('ms').checked, style: readStyleFields('rs') };
     const d = await api('/api/public/register', { method: 'POST', body });
     location.href = '/carte.html?token=' + encodeURIComponent(d.token) + '&bienvenue=1';
   } catch (err) { $('msg').className = 'err'; $('msg').textContent = err.message; b.disabled = false; }
@@ -68,6 +69,7 @@ $('reg').addEventListener('submit', async e => {
 $('shareBtn').addEventListener('click', () => shareApp($('shareMsg')));
 $('installBox').innerHTML = installBox('Ajoutez esprit mode à votre téléphone');
 $('about').innerHTML = aboutHtml(true);
+$('styleInner').innerHTML = styleFields('rs');
 try { const t = localStorage.getItem('card_token'); if (t) { $('myCard').className = 'card'; $('myCard').innerHTML = `<h2>Ma carte</h2><a href="/carte.html?token=${encodeURIComponent(t)}" style="display:block;text-align:center;background:var(--ink);color:#fff;border-radius:12px;padding:13px;text-decoration:none;font-weight:600">Ouvrir ma carte de fidélité</a>`; if (isStandalone()) location.replace('/carte.html?token=' + encodeURIComponent(t)); } } catch (e) {}
 </script>
 </body></html>

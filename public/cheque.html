@@ -73,7 +73,7 @@ const endMonth = d => new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', 
     <div class="strip"></div>
   </div>
   <div class="state">${g.status === 'active'
-    ? (g.balance < g.amount ? `<p class="warn">Déjà utilisé en partie : <b>il reste ${money(g.balance)}</b> à utiliser.</p>` : `<p class="ok">Valable jusqu'au <b>${fdate(g.expires_at)}</b> dans nos deux boutiques. Présentez ce chèque (ou son QR code) en caisse.</p>`)
+    ? (g.balance < g.amount ? `<p class="warn">Déjà utilisé en partie : <b>il reste ${money(g.balance)}</b> à utiliser.</p>` : `<p class="ok">Valable jusqu'au <b>${fdate(g.expires_at)}</b> dans notre boutique. Présentez ce chèque (ou son QR code) en caisse.</p>`)
     : `<p class="err">${g.status === 'used' ? 'Ce chèque a été entièrement utilisé.' : g.status === 'expired' ? `Ce chèque a expiré le ${fdate(g.expires_at)}.` : 'Ce chèque a été annulé.'}</p>`}</div>
   <div class="tools"><button id="printBtn">Imprimer</button><button class="secondary" id="shareBtn">Partager</button></div>
   <p class="small muted noprint" style="text-align:center">${esc(g.kind_label)} non remboursable et non échangeable contre des espèces. <a href="/conditions.html#cheques">Conditions</a></p>`;

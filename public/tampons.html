@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#465157">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="esprit mode"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css"><title>Ma carte à tampons — esprit mode</title>
+<style>
+.sum{background:linear-gradient(135deg,#4a555a 0%,#59656a 46%,#404b50 100%);color:#fff;border-radius:24px;padding:22px 20px;box-shadow:0 14px 34px #29323738}
+.sum .b{letter-spacing:.16em;font-size:13px;color:#f0d3c8;text-transform:lowercase}
+.sum .n{font-size:14px;opacity:.85;margin-top:4px}
+.sum .v{font-size:50px;font-weight:300;line-height:1;margin-top:14px}
+.sum .bar{height:6px;background:#ffffff30;border-radius:3px;margin:14px 0 8px;overflow:hidden}.sum .bar span{display:block;height:100%;background:#e7b9a8;transition:width .3s}
+button.stamp{background:none;font:inherit;color:inherit;cursor:pointer;border-radius:0;padding:0;width:auto;min-height:0}
+button.stamp:focus-visible{outline:3px solid #c98d78;outline-offset:-3px}
+.saved{font-size:13px;color:var(--muted);min-height:1.3em;text-align:center}
+</style></head>
+<body>
+<header class="top"><span class="brand">esprit mode<small>ma carte à tampons</small></span></header>
+<main class="narrow" id="app"><div class="card">Chargement…</div></main>
+<script src="app.js"></script>
+<script>
+const qs = new URLSearchParams(location.search);
+let saved = null; try { saved = localStorage.getItem('tampon_token'); } catch (e) {}
+const token = qs.get('c') || saved;
+if (token) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = '/api/public/manifest-tampons/' + encodeURIComponent(token); document.head.appendChild(l); }
+let P = null, sel = new Set(), timer = null;
+const ROWS = [25, 20, 10, 5];
+async function load() {
+  if (!token) { $('app').innerHTML = '<div class="card"><h2>Carte introuvable</h2><p>Scannez le QR code collé sur votre carte de fidélité papier esprit mode.</p></div>'; return; }
+  try { P = await api('/api/public/tampons/' + encodeURIComponent(token)); }
+  catch (e) {
+    if (saved && saved !== token) { location.replace('/tampons.html?c=' + encodeURIComponent(saved)); return; }
+    $('app').innerHTML = `<div class="card"><h2>${esc(e.message)}</h2><p>Scannez de nouveau le QR code collé sur votre carte papier. Si le problème continue, vérifiez votre connexion internet.</p></div>`; return;
+  }
+  try { localStorage.setItem('tampon_token', token); } catch (e) {}
+  sel = new Set(P.stamps); render();
+}
+const total = () => [...sel].reduce((n, i) => n + P.values[i], 0);
+function render(animIdx) {
+  const t = total(), th = P.threshold || 300, left = Math.max(0, th - t), pct = Math.min(100, Math.round(t / th * 100));
+  let cells = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
+    const i = r * 5 + c, on = sel.has(i), rot = -30 + ((r * 7 + c * 13) % 17);
+    cells += `<button type="button" class="stamp${on ? ' on' : ''}${on && i === animIdx ? ' new' : ''}" style="--rot:${rot}deg;--d:0s" data-i="${i}" aria-pressed="${on}" aria-label="Case ${ROWS[r]} euros${on ? ', tamponnée' : ''}">${ROWS[r]}</button>`;
+  }
+  $('app').innerHTML = `
+  <div class="sum"><div class="b">esprit mode</div><div class="n">Carte papier n° ${esc(P.num)}</div>
+    <div class="v">${t} €</div><div>tamponnés sur ${th} €</div>
+    <div class="bar"><span style="width:${pct}%"></span></div>
+    <div>${left > 0 ? `Encore <b>${left} €</b> d'achats pour votre bon de ${euros0(P.voucher_value)}.` : `<b>Carte pleine !</b> Présentez votre carte papier en boutique pour recevoir votre bon de ${euros0(P.voucher_value)}.`}</div></div>
+  <div class="card"><h2>Mes tampons</h2>
+    <p class="small muted">Touchez les cases tamponnées sur votre carte papier pour les recopier ici. Touchez de nouveau pour enlever un tampon.</p>
+    <div class="stamps" role="group" aria-label="Grille de tampons">${cells}</div>
+    <div class="saved" id="saved" aria-live="polite">${P.updated_at ? 'Enregistré le ' + fdt(P.updated_at) : ''}</div>
+    <p class="small muted">C'est un pense-bête pour vous. Seule votre carte papier, tamponnée en boutique, compte pour le bon d'achat.</p>
+    ${sel.size ? '<button type="button" class="secondary small" id="newCard">Nouvelle carte : tout effacer</button><div id="confirmZone"></div>' : ''}</div>
+  <div class="card"><h2>Ma carte sur mon téléphone</h2>${installBox('Gardez votre carte à tampons sur votre téléphone')}</div>
+  <div class="card small"><p>esprit mode · 59 bis avenue du Général de Gaulle, 94700 Maisons-Alfort · Boutique : 01 43 68 83 83</p>
+    <p><b>Michelle, ligne directe : <a href="tel:+33662552487">06 62 55 24 87</a></b> · <a href="https://wa.me/33662552487" target="_blank" rel="noopener">WhatsApp</a></p>
+    <p><a href="/">Découvrir esprit mode</a> · <a href="/conditions.html">Conditions et confidentialité</a></p></div>`;
+  const nc = $('newCard'); if (nc) nc.addEventListener('click', () => {
+    $('confirmZone').innerHTML = '<p class="warn small">Effacer toutes les cases (par exemple après avoir reçu votre bon) ?</p><div class="row"><button type="button" class="small danger" id="yesClear">Oui, tout effacer</button><button type="button" class="small secondary" id="noClear">Annuler</button></div>';
+    $('yesClear').addEventListener('click', () => { sel.clear(); render(); save(); });
+    $('noClear').addEventListener('click', () => { $('confirmZone').innerHTML = ''; });
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button.stamp[data-i]'); if (!b || !P) return;
+  const i = Number(b.dataset.i); if (sel.has(i)) sel.delete(i); else sel.add(i);
+  render(sel.has(i) ? i : undefined); $('saved').textContent = 'Enregistrement…';
+  clearTimeout(timer); timer = setTimeout(save, 600);
+});
+async function save() {
+  try { const r = await api('/api/public/tampons/' + encodeURIComponent(token), { method: 'PUT', body: { stamps: [...sel] } }); P.updated_at = r.updated_at;
+    const s = $('saved'); if (s) s.textContent = 'Enregistré'; }
+  catch (e) { const s = $('saved'); if (s) s.textContent = 'Pas enregistré : ' + e.message; }
+}
+load();
+</script>
+</body></html>

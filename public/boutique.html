@@ -73,6 +73,7 @@ function renderProfile() {
   $('profile').innerHTML = `
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(c.first_name)} ${esc(c.last_name)}</h2><button class="small secondary auto" id="closeP">Fermer</button></div>
     ${c.deletion_requested_at ? `<p class="warn">Suppression demandée le ${fdate(c.deletion_requested_at)}. L'administrateur peut supprimer la fiche.</p>` : ''}
+    ${styleSummary(c.style) ? `<div class="small" style="background:#f7f3ee;border-radius:10px;padding:10px 12px;margin:8px 0"><b>Son style</b><br>${styleSummary(c.style)}</div>` : ''}
     <div class="grid"><div class="kpi"><b>${s.points}</b><span>points (encore ${s.remaining})</span></div><div class="kpi"><b>${s.purchases}</b><span>achats</span></div><div class="kpi"><b>${money(s.total_euros)}</b><span>dépensés</span></div><div class="kpi"><b>${s.avg_basket ? money(s.avg_basket) : '—'}</b><span>panier moyen</span></div><div class="kpi"><b>${s.frequency_days ? 'tous les ' + s.frequency_days + ' j' : '—'}</b><span>fréquence d'achat</span></div><div class="kpi"><b>${fdate(s.last_purchase)}</b><span>dernier achat${s.last_store ? ' (' + esc(s.last_store) + ')' : ''}</span></div>${P.level ? `<div class="kpi"><b>${esc(P.level.name)}</b><span>niveau${P.level.next ? ' — encore ' + P.level.next.remaining + ' € pour ' + esc(P.level.next.name) : ''}</span></div>` : ''}</div>
     ${P.birthday && P.birthday.in_days !== null && P.birthday.in_days !== undefined ? (P.birthday.given_this_year ? '<p class="ok small">🎂 Anniversaire proche — bonus déjà offert cette année.</p>' : `<div class="warn small">🎂 <b>Anniversaire ${P.birthday.in_days === 0 ? "aujourd'hui" : 'dans ' + P.birthday.in_days + ' jour(s)'}</b><div class="row" style="margin-top:6px"><input id="pbdPts" type="number" min="1" max="1000" value="${Number(OPT.birthday_suggested_points) || 20}" style="max-width:110px"><button type="button" class="small auto" data-pbd="${c.id}">Offrir ces points</button></div></div>`) : ''}
     ${stampGrid(s.points, 300)}
@@ -83,7 +84,8 @@ function renderProfile() {
       <div class="row"><input id="ebd" type="date" value="${esc(c.birth_date || '')}"><input id="ead" value="${esc(c.address || '')}" placeholder="Adresse"></div>
       <div class="row"><input id="epc" value="${esc(c.postal_code || '')}" placeholder="Code postal"><input id="eci" value="${esc(c.city || '')}" placeholder="Ville"></div>
       <label class="check"><input id="eme" type="checkbox" ${c.marketing_email ? 'checked' : ''}> <span>Accepte les offres par e-mail ${c.marketing_email_at ? '(depuis le ' + fdate(c.marketing_email_at) + ')' : ''}</span></label>
-      <label class="check"><input id="ems" type="checkbox" ${c.marketing_sms ? 'checked' : ''}> <span>Accepte les offres par SMS ${c.marketing_sms_at ? '(depuis le ' + fdate(c.marketing_sms_at) + ')' : ''}</span></label>
+      <label class="check"><input id="ems" type="checkbox" ${c.marketing_sms ? 'checked' : ''}> <span>Accepte les offres par SMS ou WhatsApp ${c.marketing_sms_at ? '(depuis le ' + fdate(c.marketing_sms_at) + ')' : ''}</span></label>
+      <details><summary class="small"><b>Son style</b> : tailles, marques…</summary><div style="margin-top:8px">${styleFields('bs', c.style)}</div></details>
       <button class="small" id="editBtn">Enregistrer les coordonnées</button></form>
     <h3>Bons d'achat</h3>
     ${P.vouchers.length ? P.vouchers.map(v => `<div class="item"><div>Bon de ${euros0(v.value)} <span class="small muted">créé le ${fdate(v.created_at)}, ${v.status === 'active' ? 'valable jusqu’au ' + fdate(v.expires_at) : v.status === 'used' ? 'utilisé le ' + fdate(v.used_at) : v.status === 'expired' ? 'expiré' : 'annulé'}</span></div>
@@ -112,7 +114,7 @@ $('profile').addEventListener('click', e => {
 async function saveEdit(e) {
   e.preventDefault();
   act(() => api('/api/customers/' + P.customer.id, { method: 'PUT', body: { first_name: $('efn').value, last_name: $('eln').value, phone: $('eph').value, email: $('eem').value,
-    birth_date: $('ebd').value, address: $('ead').value, postal_code: $('epc').value, city: $('eci').value, marketing_email: $('eme').checked, marketing_sms: $('ems').checked } }), 'Fiche enregistrée');
+    birth_date: $('ebd').value, address: $('ead').value, postal_code: $('epc').value, city: $('eci').value, marketing_email: $('eme').checked, marketing_sms: $('ems').checked, style: readStyleFields('bs') } }), 'Fiche enregistrée');
 }
 function adjust() { act(() => api('/api/customers/' + P.customer.id + '/loyalty', { method: 'POST', body: { delta: Number($('delta').value), reason: $('reason').value } }), 'Points ajustés'); }
 

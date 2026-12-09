@@ -53,10 +53,10 @@ function aboutHtml(noPhoto) {
   return `<div class="card about">${noPhoto ? '' : '<img class="about-photo" src="/img/vitrine.jpg" alt="La vitrine de la boutique esprit mode à Maisons-Alfort" loading="lazy">'}<h2>Qui sommes-nous ?</h2>
   <p><b>esprit mode</b> est une enseigne indépendante de prêt-à-porter et d’accessoires implantée à Maisons-Alfort depuis 2008.</p>
   <p>Depuis plus de 15 ans, nous accompagnons nos clientes dans leurs choix de mode, avec une attention particulière portée à l’accueil, au conseil et à la proximité.</p>
-  <p>Aujourd’hui, esprit mode compte deux points de vente à Maisons-Alfort, permettant à nos clientes de retrouver notre univers et notre équipe dans deux adresses :</p>
-  <p>📍 <b>59 avenue du Général de Gaulle</b><br>94700 Maisons-Alfort</p>
-  <p>📍 <b>47 avenue Georges Clemenceau</b><br>94700 Maisons-Alfort</p>
-  <p>📞 <a href="tel:+33662552487">Michelle : 06 62 55 24 87</a><br>✉️ <a href="mailto:espritmode13@gmail.com">espritmode13@gmail.com</a></p>
+  <p>Toutes nos collections, nos marques et les bijoux ZAG sont réunis dans une seule boutique : un seul endroit pour tout trouver.</p>
+  <p>📍 <b>59 bis avenue du Général de Gaulle</b><br>94700 Maisons-Alfort</p>
+  <p>🕒 Lundi 15h30 – 19h30<br>Du mardi au samedi 10h – 13h et 15h30 – 19h30<br>Dimanche 10h – 13h</p>
+  <p>📞 <a href="tel:+33143688383">Boutique : 01 43 68 83 83</a><br>📞 <a href="tel:+33662552487"><b>Michelle, ligne directe : 06 62 55 24 87</b></a> · <a href="https://wa.me/33662552487" target="_blank" rel="noopener">WhatsApp</a><br>✉️ <a href="mailto:contact@espritmode-mairie.fr">contact@espritmode-mairie.fr</a></p>
   <p>Notre objectif est de proposer une expérience de shopping fondée sur le conseil personnalisé, la confiance et la fidélité de nos clientes.</p>
   <p>L’application <b>esprit mode — Fidélité</b> a été créée pour prolonger cette relation avec nos clientes et leur permettre de retrouver simplement leur carte de fidélité, leurs points, leurs avantages et leur historique d’achats.</p>
   <p class="about-end">Merci de votre fidélité depuis toutes ces années. 🤍</p></div>`;
@@ -150,4 +150,36 @@ async function startQrScan(video, onText) {
   }, 350);
   function stop() { done = true; clearInterval(timer); stream.getTracks().forEach(t => t.stop()); }
   return stop;
+}
+
+/* ---- Fiche style (facultative) : tailles, pointure, marques, envies ---- */
+const STYLE_OPTS = {
+  sizes: ['XS / 34', 'S / 36', 'M / 38', 'L / 40', 'XL / 42', 'XXL / 44', '46 et plus'],
+  brands: ['Vero Moda', 'Vila', 'Pieces', 'La Petite Étoile', 'Grace & Mila', 'Maison Lipanoï', 'F.A.M. Paris', 'Bijoux ZAG'],
+  likes: ['Robes', 'Jeans et pantalons', 'Pulls et mailles', 'Chemises et blouses', 'Vestes et manteaux', 'Bijoux', 'Sacs et maroquinerie', 'Chaussures', 'Accessoires'],
+  sources: ['En passant devant', 'Bouche à oreille', 'Instagram', 'Facebook', 'Google', 'Cliente depuis longtemps', 'Autre']
+};
+function styleFields(p, st) {
+  st = st || {};
+  const chips = (key, list) => `<div class="chips">${list.map((v, i) => `<label class="chip-opt"><input type="checkbox" data-st="${p}-${key}" value="${esc(v)}"${(st[key] || []).includes(v) ? ' checked' : ''}><span>${esc(v)}</span></label>`).join('')}</div>`;
+  return `<p class="field">Mes tailles</p>${chips('sizes', STYLE_OPTS.sizes)}
+    <label class="field">Ma pointure<input id="${p}-shoe" inputmode="numeric" maxlength="6" value="${esc(st.shoe || '')}" placeholder="ex. 38" style="max-width:140px"></label>
+    <p class="field">Mes marques préférées</p>${chips('brands', STYLE_OPTS.brands)}
+    <p class="field">Ce que j'aime</p>${chips('likes', STYLE_OPTS.likes)}
+    <label class="field">Comment avez-vous connu la boutique ?<select id="${p}-source"><option value="">—</option>${STYLE_OPTS.sources.map(v => `<option${st.source === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    <label class="field">Un petit mot, une envie ?<textarea id="${p}-note" maxlength="300" rows="2">${esc(st.note || '')}</textarea></label>`;
+}
+function readStyleFields(p) {
+  const all = key => [...document.querySelectorAll(`[data-st="${p}-${key}"]`)].filter(x => x.checked).map(x => x.value);
+  return { sizes: all('sizes'), shoe: ($(p + '-shoe') || {}).value || '', brands: all('brands'), likes: all('likes'), source: ($(p + '-source') || {}).value || '', note: ($(p + '-note') || {}).value || '' };
+}
+function styleSummary(st) {
+  st = st || {}; const parts = [];
+  if ((st.sizes || []).length) parts.push('Tailles : ' + st.sizes.join(', '));
+  if (st.shoe) parts.push('Pointure : ' + st.shoe);
+  if ((st.brands || []).length) parts.push('Marques : ' + st.brands.join(', '));
+  if ((st.likes || []).length) parts.push('Aime : ' + st.likes.join(', '));
+  if (st.source) parts.push('Connue par : ' + st.source);
+  if (st.note) parts.push('« ' + st.note + ' »');
+  return parts.map(esc).join('<br>');
 }

@@ -44,7 +44,7 @@ async function load() {
 function demoData() {
   const d = n => new Date(Date.now() - n * 86400000).toISOString();
   return { customer: { first_name: 'Sophie', last_name: 'Martin', phone: '0600000000', email: 'sophie@exemple.fr', birth_date: '', address: '', postal_code: '', city: '', marketing_email: true, marketing_sms: false, points: 185 },
-    rule: { threshold: 300, voucher_value: 30, validity_days: 365, conditions: "Bon d'achat valable dans les deux boutiques esprit mode, en une seule fois." },
+    rule: { threshold: 300, voucher_value: 30, validity_days: 365, conditions: "Bon d'achat valable dans la boutique esprit mode, en une seule fois." },
     vouchers: [{ status: 'active', value: 30, expires_at: new Date(Date.now() + 240 * 86400000).toISOString() }], redemptions: [],
     history: [{ created_at: d(2), amount: 45, points: 45 }, { created_at: d(21), amount: 89.9, points: 89 }, { created_at: d(47), amount: 51, points: 51 }] };
 }
@@ -106,7 +106,8 @@ function render() {
     <label class="field">Date de naissance<input id="ebd" type="date" value="${esc(c.birth_date || '')}"></label>
     <input id="ead" value="${esc(c.address || '')}" placeholder="Adresse"><div class="row"><input id="epc" value="${esc(c.postal_code || '')}" placeholder="Code postal"><input id="eci" value="${esc(c.city || '')}" placeholder="Ville"></div>
     <label class="check"><input id="eme" type="checkbox" ${c.marketing_email ? 'checked' : ''}> <span>Je souhaite recevoir les offres par e-mail</span></label>
-    <label class="check"><input id="ems" type="checkbox" ${c.marketing_sms ? 'checked' : ''}> <span>Je souhaite recevoir les offres par SMS</span></label>
+    <label class="check"><input id="ems" type="checkbox" ${c.marketing_sms ? 'checked' : ''}> <span>Je souhaite recevoir les offres par SMS ou WhatsApp</span></label>
+    <details${c.style && Object.values(c.style).some(v => v && v.length) ? '' : ''}><summary class="small"><b>Mon style</b> : tailles, marques préférées…</summary><div style="margin-top:8px">${styleFields('es', c.style)}</div></details>
     <button id="saveBtn">Enregistrer mes coordonnées</button><div id="saved"></div></form>
   <div class="card"><h2>Mes données</h2>
     ${c.deletion_requested ? '<p class="warn">Votre demande de suppression a été transmise à la boutique.</p>' : `<div id="delZone"><button class="danger" id="delAsk">Demander la suppression de mon compte</button></div>`}
@@ -125,7 +126,7 @@ async function save(e) {
   e.preventDefault(); if (DEMO) { toast('Aperçu : exemple non modifiable'); return; } $('saveBtn').disabled = true;
   try {
     await api('/api/public/customer/token/' + encodeURIComponent(token), { method: 'PUT', body: { first_name: $('efn').value, last_name: $('eln').value, phone: $('eph').value, email: $('eem').value,
-      birth_date: $('ebd').value, address: $('ead').value, postal_code: $('epc').value, city: $('eci').value, marketing_email: $('eme').checked, marketing_sms: $('ems').checked } });
+      birth_date: $('ebd').value, address: $('ead').value, postal_code: $('epc').value, city: $('eci').value, marketing_email: $('eme').checked, marketing_sms: $('ems').checked, style: readStyleFields('es') } });
     $('saved').className = 'ok'; $('saved').textContent = 'Coordonnées mises à jour.';
   } catch (err) { $('saved').className = 'err'; $('saved').textContent = err.message; }
   $('saveBtn').disabled = false;

@@ -12,7 +12,7 @@
 <main class="narrow">
   <div class="card" id="searchCard">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Rechercher une cliente</h2>
-      <select id="store" class="auto" style="width:auto" aria-label="Boutique"><option value="">Boutique…</option><option>Général de Gaulle</option><option>Clemenceau</option></select></div>
+      <select id="store" hidden aria-label="Boutique"><option selected>Général de Gaulle</option></select></div>
     <div class="row"><input id="q" type="search" placeholder="Téléphone, nom ou e-mail" autocomplete="off" autofocus><button type="button" class="small secondary auto" id="scanBtn">Scanner la carte</button></div>
     <div id="scanBox" class="hidden" style="margin-top:8px"><video id="scanVideo" playsinline muted style="width:100%;border-radius:12px;background:#000"></video>
       <p class="small muted">Visez le QR code de la carte de la cliente (sur son téléphone).</p><button type="button" class="small secondary" id="scanStop">Fermer la caméra</button></div>
@@ -31,7 +31,7 @@
     <div id="dupWarn"></div>
     <label class="check"><input id="nt" type="checkbox"> <span>La cliente accepte les conditions et la politique de confidentialité * — <a href="/conditions.html" target="_blank" rel="noopener">les lui montrer</a></span></label>
     <label class="check"><input id="nme" type="checkbox"> <span>La cliente souhaite recevoir les offres par e-mail</span></label>
-    <label class="check"><input id="nms" type="checkbox"> <span>La cliente souhaite recevoir les offres par SMS</span></label>
+    <label class="check"><input id="nms" type="checkbox"> <span>La cliente souhaite recevoir les offres par SMS ou WhatsApp</span></label>
     <p class="small muted">Ne cochez les offres que si la cliente l'a demandé.</p>
     <div class="row"><button id="createBtn">Créer la carte</button><button type="button" class="secondary" id="cancelNew">Annuler</button></div>
     <div id="msg"></div>
@@ -41,7 +41,7 @@
 <script>
 const PREVPTS = {}; // points déjà affichés, pour animer les nouveaux tampons après un achat
 let SET = null, CUR = null, timer = null, lastList = [], OPT = {}, ME = null;
-try { $('store').value = localStorage.getItem('store') || ''; } catch (e) {}
+try { localStorage.setItem('store', 'Général de Gaulle'); } catch (e) {}
 $('store').addEventListener('change', () => { try { localStorage.setItem('store', $('store').value); } catch (e) {} toast($('store').value ? 'Boutique : ' + $('store').value : 'Boutique non précisée'); });
 (async () => { ME = await staffNav('vente'); if (!ME) return; try { SET = await api('/api/settings'); OPT = await api('/api/options'); } catch (e) { toast(e.message, true); } })();
 
@@ -89,7 +89,7 @@ function showClient() {
     ${CUR.level ? `<p class="small"><span class="tag">Niveau ${esc(CUR.level.name)}</span>${CUR.level.next ? ` encore ${CUR.level.next.remaining} € pour ${esc(CUR.level.next.name)}` : ''}</p>` : ''}
     ${OPT.special_day_enabled ? `<p class="ok small">${esc(OPT.special_day_label)} : points × ${OPT.special_day_multiplier}</p>` : ''}
     ${birthdayBox(CUR)}
-    ${$('store').value ? '' : '<p class="warn small">Choisissez la boutique en haut (Général de Gaulle ou Clemenceau) : elle est notée sur chaque achat et retenue sur cet appareil.</p>'}
+    
     <form id="buy" novalidate>
       <label class="field">Montant payé (€)<input id="amount" class="big-amount" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
       <label class="field">Dont articles soldés ou en promotion (€) — sans points<input id="excl" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>

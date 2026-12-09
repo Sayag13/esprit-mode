@@ -69,6 +69,13 @@
       <figure><div class="phone"><iframe src="/carte.html?demo=1" title="Carte de fidélité (exemple)" loading="lazy"></iframe></div><figcaption>Carte d'une cliente (exemple)<br><a href="/carte.html?demo=1" target="_blank" rel="noopener">Ouvrir en grand</a></figcaption></figure>
     </div>
   </div>
+  <div class="card"><h2>Étiquettes QR pour les cartes papier</h2>
+    <p class="small muted">Une étiquette numérotée à coller sur chaque carte papier. La cliente la scanne et recopie elle-même ses tampons sur son téléphone, quand elle veut : rien à faire en caisse. La carte papier reste la seule qui compte pour le bon.</p>
+    <p class="small" id="pcInfo"></p>
+    <div class="row"><label class="field" style="margin:0;max-width:200px">Nouvelles étiquettes<input id="pcCount" type="number" min="1" max="210" value="21"></label><button type="button" class="auto" id="pcMake" style="align-self:flex-end">Créer les étiquettes</button></div>
+    <p class="small" id="pcLink"></p>
+    <p class="small">Réimprimer des étiquettes déjà créées : <a href="/etiquettes.html" target="_blank" rel="noopener">toutes les étiquettes</a></p>
+  </div>
   <div class="card"><h2>Affiche et import</h2>
     <div class="row" style="align-items:center;gap:14px;margin:6px 0 12px">
       <a href="/affiche-fidelite-A4.pdf" target="_blank" rel="noopener" style="flex:none"><img src="/img/affiche-fidelite-apercu.jpg" alt="Affiche carte de fidélité" style="width:110px;border-radius:6px;box-shadow:0 4px 14px #0002;display:block"></a>
@@ -271,5 +278,16 @@ $('sigFile').addEventListener('change', async () => {
 $('sigSave').addEventListener('click', async () => { if (!SIG) return; $('sigSave').disabled = true; try { await api('/api/admin/signature', { method: 'POST', body: { data_url: SIG } }); toast('Signature enregistrée'); SIG = null; $('sigFile').value = ''; sigLoad(); } catch (e) { toast(e.message, true); $('sigSave').disabled = false; } });
 $('sigDel').addEventListener('click', async () => { if (!confirm('Supprimer la signature des chèques ?')) return; try { await api('/api/admin/signature', { method: 'DELETE' }); toast('Signature supprimée'); sigLoad(); } catch (e) { toast(e.message, true); } });
 sigLoad();
+
+/* ---- Étiquettes QR des cartes papier ---- */
+async function pcLoad() { try { const r = await api('/api/paper-cards?from=0&to=0'); $('pcInfo').textContent = r.total ? `${r.total} étiquette(s) créée(s), dont ${r.used} déjà utilisée(s) par une cliente.` : 'Aucune étiquette créée pour le moment.'; } catch (e) {} }
+$('pcMake').addEventListener('click', async () => {
+  $('pcMake').disabled = true;
+  try { const r = await api('/api/paper-cards/batch', { method: 'POST', body: { count: $('pcCount').value } });
+    $('pcLink').innerHTML = `Étiquettes n° ${String(r.from).padStart(4, '0')} à ${String(r.to).padStart(4, '0')} créées. <a href="/etiquettes.html?from=${r.from}&to=${r.to}" target="_blank" rel="noopener"><b>Ouvrir la planche à imprimer</b></a>`; pcLoad(); }
+  catch (e) { toast(e.message, true); }
+  $('pcMake').disabled = false;
+});
+pcLoad();
 </script>
 </body></html>
