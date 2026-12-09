@@ -19,7 +19,7 @@ const fs = require('fs');
 const QRCode = require('qrcode');
 const { Pool } = require('pg');
 
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const app = express();
 app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3000), HOST = '0.0.0.0';
@@ -339,13 +339,25 @@ app.get('/api/paper-cards', auth, managerOnly, read(req => {
   return { total: db.paper_cards.length, used: db.paper_cards.filter(p => p.updated_at).length,
     cards: db.paper_cards.filter(p => p.num >= from && p.num <= to).slice(0, 210).map(p => ({ num: paperNum(p.num), token: p.token, used: !!p.updated_at })) };
 }));
-app.get('/api/public/tampons/:token', read(req => { const p = paperByToken(req.params.token); return { num: paperNum(p.num), stamps: p.stamps, updated_at: p.updated_at, values: PAPER_VALUES, threshold: S().threshold, voucher_value: S().voucher_value_cents / 100 }; }));
+app.get('/api/public/tampons/:token', read(req => { const p = paperByToken(req.params.token);
+  // Étiquette déjà reliée à la carte d'une cliente : on ouvre directement sa carte (une seule grille)
+  const lc = p.customer_id ? db.customers.find(x => x.id === p.customer_id && !x.deleted) : null;
+  if (lc) return { num: paperNum(p.num), card_token: lc.public_token };
+  return { num: paperNum(p.num), stamps: p.stamps, updated_at: p.updated_at, values: PAPER_VALUES, threshold: S().threshold, voucher_value: S().voucher_value_cents / 100 }; }));
 app.put('/api/public/tampons/:token', tx(req => {
   if (limited('tamp:' + req.ip, 300, 3600000)) bad('Trop de modifications. Réessayez plus tard.', 429);
   const p = paperByToken(req.params.token); const st = (req.body || {}).stamps;
   if (!Array.isArray(st) || st.length > 20 || st.some(i => !Number.isInteger(i) || i < 0 || i > 19)) bad('Cases invalides.');
   p.stamps = [...new Set(st)].sort((a, b) => a - b); p.updated_at = nowIso();
   return { stamps: p.stamps, updated_at: p.updated_at };
+}));
+app.post('/api/public/tampons/:token/link', tx(req => {
+  if (limited('plink:' + req.ip, 30, 3600000)) bad('Trop de demandes. Réessayez plus tard.', 429);
+  const p = paperByToken(req.params.token); const c = customerByToken((req.body || {}).card_token);
+  const prev = p.customer_id ? db.customers.find(x => x.id === p.customer_id && !x.deleted) : null;
+  if (prev && prev.id !== c.id) bad('Cette carte papier est déjà reliée à une autre cliente.', 409);
+  p.customer_id = c.id; c.paper_stamps = [...new Set([...(c.paper_stamps || []), ...(p.stamps || [])])].sort((a, b) => a - b); c.paper_updated_at = nowIso();
+  return { card_token: c.public_token };
 }));
 app.get('/api/public/tampon-qr/:token', async (req, res) => {
   const p = db.paper_cards.find(x => x.token === req.params.token); if (!p) return res.status(404).end();

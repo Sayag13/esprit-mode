@@ -63,6 +63,9 @@ $('reg').addEventListener('submit', async e => {
     const body = { first_name: $('fn').value, last_name: $('ln').value, phone: $('ph').value, email: $('em').value, birth_date: $('bd').value, address: $('ad').value,
       postal_code: $('pc').value, city: $('city').value, terms_accepted: $('terms').checked, marketing_email: $('me').checked, marketing_sms: $('ms').checked, style: readStyleFields('rs') };
     const d = await api('/api/public/register', { method: 'POST', body });
+    // Inscription depuis l'étiquette d'une carte papier : on relie l'étiquette à la nouvelle carte
+    const lab = new URLSearchParams(location.search).get('etiquette');
+    if (lab) { try { await api('/api/public/tampons/' + encodeURIComponent(lab) + '/link', { method: 'POST', body: { card_token: d.token } }); } catch (e) {} }
     location.href = '/carte.html?token=' + encodeURIComponent(d.token) + '&bienvenue=1';
   } catch (err) { $('msg').className = 'err'; $('msg').textContent = err.message; b.disabled = false; }
 });

@@ -35,6 +35,10 @@ async function load() {
     $('app').innerHTML = `<div class="card"><h2>${esc(e.message)}</h2><p>Scannez de nouveau le QR code collé sur votre carte papier. Si le problème continue, vérifiez votre connexion internet.</p></div>`; return;
   }
   try { localStorage.setItem('tampon_token', token); } catch (e) {}
+  // Une seule grille : si la cliente a déjà sa carte esprit mode, l'étiquette ouvre sa carte
+  if (P.card_token) { location.replace('/carte.html?token=' + encodeURIComponent(P.card_token)); return; }
+  let mine = null; try { mine = localStorage.getItem('card_token'); } catch (e) {}
+  if (mine) { try { const r = await api('/api/public/tampons/' + encodeURIComponent(token) + '/link', { method: 'POST', body: { card_token: mine } }); location.replace('/carte.html?token=' + encodeURIComponent(r.card_token)); return; } catch (e) {} }
   sel = new Set(P.stamps); render();
 }
 const total = () => [...sel].reduce((n, i) => n + P.values[i], 0);
@@ -56,6 +60,7 @@ function render(animIdx) {
     <div class="saved" id="saved" aria-live="polite">${P.updated_at ? 'Enregistré le ' + fdt(P.updated_at) : ''}</div>
     <p class="small muted">C'est un pense-bête pour vous. Seule votre carte papier, tamponnée en boutique, compte pour le bon d'achat.</p>
     ${sel.size ? '<button type="button" class="secondary small" id="newCard">Nouvelle carte : tout effacer</button><div id="confirmZone"></div>' : ''}</div>
+  <div class="card"><h2>Recevoir les nouveautés (facultatif)</h2><p class="small">Créez votre carte esprit mode : vos tampons y seront repris, et vous pourrez recevoir les arrivages et les promotions.</p><a href="/?etiquette=${encodeURIComponent(token)}" style="display:block;text-align:center;background:var(--ink);color:#fff;border-radius:12px;padding:12px;text-decoration:none;font-weight:600">Créer ma carte esprit mode</a></div>
   <div class="card"><h2>Ma carte sur mon téléphone</h2>${installBox('Gardez votre carte à tampons sur votre téléphone')}</div>
   <div class="card small"><p>esprit mode · 59 bis avenue du Général de Gaulle, 94700 Maisons-Alfort · Boutique : 01 43 68 83 83</p>
     <p><b>Michelle, ligne directe : <a href="tel:+33662552487">06 62 55 24 87</a></b> · <a href="https://wa.me/33662552487" target="_blank" rel="noopener">WhatsApp</a></p>
